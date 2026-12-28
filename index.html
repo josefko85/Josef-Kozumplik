@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>U-Bahn Schwanthalerhöhe → Marienplatz</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="U-Bahn">
+<link rel="apple-touch-icon" href="ipad/icon.png">
+<style>
+*{box-sizing:border-box}
+html{background:#0b1a33}
+body{margin:0 auto;max-width:900px;padding:24px 28px;color:#fff;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif}
+#kopf{overflow:hidden}
+h1{float:left;margin:0;font-size:28px;line-height:34px}
+h1 small{display:block;font-size:18px;font-weight:normal;color:#a9c1e8}
+#uhr{float:right;font-size:46px;line-height:56px;font-weight:bold}
+#gross{margin:22px 0 10px;padding:22px 24px;border-radius:14px;background:#142a52}
+#gross .t{font-size:18px;color:#a9c1e8}
+#gross .n{font-size:84px;line-height:100px;font-weight:bold}
+#gross .w{font-size:22px}
+#los{margin-top:12px;padding-top:12px;border-top:1px solid #29406a;font-size:22px;font-weight:bold;color:#ffd84d}
+table{width:100%;border-collapse:collapse}
+td{padding:11px 6px;border-top:1px solid #29406a;font-size:24px}
+tr:first-child td{border-top:0}
+.b{display:inline-block;width:54px;text-align:center;border-radius:6px;font-weight:bold;font-size:21px;line-height:34px}
+.U4{background:#00b098;color:#00201c}.U5{background:#c8801c;color:#1d1000}
+.l{width:70px;padding-left:0}
+small{font-size:18px;color:#a9c1e8}
+.g{text-align:right;font-size:19px;color:#a9c1e8}
+.m{width:120px;text-align:right;font-weight:bold;font-size:28px;white-space:nowrap}
+.weg td{opacity:.55}.aus .z{text-decoration:line-through}
+.rot{color:#ff9c8f}
+#um,#info{margin-top:14px;font-size:17px;line-height:25px;color:#a9c1e8}
+@media(max-width:600px){body{padding:16px}h1{font-size:21px;line-height:28px}h1 small{font-size:16px}#uhr{font-size:34px}#gross{padding:16px}#gross .n{font-size:64px;line-height:78px}#gross .w,#los{font-size:19px}td{font-size:19px}td small{display:block;font-size:16px}.b{width:44px;font-size:18px;line-height:30px}.l{width:54px}.g{font-size:16px}.m{width:82px;font-size:22px}}
+</style></head><body>
+<div id="kopf"><h1>Schwanthalerhöhe<small>Richtung Marienplatz</small></h1><div id="uhr"></div></div>
+<div id="gross"><div class="t">Lade Abfahrten …</div></div>
+<table id="liste"></table>
+<div id="um">Zum Marienplatz: am <b>Odeonsplatz</b> in die U3 oder U6 umsteigen, dann 1 Station. Oder am <b>Karlsplatz (Stachus)</b> in die S-Bahn, auch 1 Station.</div>
+<div id="info"></div>
+<script>
+// ---- Hier kannst du etwas ändern ----
+var GEHZEIT = 6;   // Minuten zu Fuß bis zur Station
+var PUFFER  = 1;   // Minuten Reserve
+var ZEILEN  = 6;   // Abfahrten in der Liste
+// -------------------------------------
+var WEG = GEHZEIT + PUFFER, bahnen = null, geholt = 0, quelle = "", fehler = false;
+var MVG = "https://www.mvg.de/api/bgw-pt/v3/departures?globalId=de:09162:250&limit=60&transportTypes=UBAHN";
+var TRANSITOUS = "https://api.transitous.org/api/v5/stoptimes?stopId=de-DELFI_de:09162:250&n=60&mode=SUBWAY";
+// MVG antwortet nur Seiten mit echter Internetadresse, nicht einer Datei auf dem Computer
+var alsWebseite = /^https?:$/.test(location.protocol);
+
+function el(i){return document.getElementById(i);}
+function zwei(n){return (n<10?"0":"")+n;}
+function zeit(t){var d=new Date(t);return zwei(d.getHours())+":"+zwei(d.getMinutes());}
+function dauer(m){return m<1?"jetzt":m<60?m+" Min":Math.floor(m/60)+" h "+zwei(m%60);}
+function sauber(t){return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");}
+
+function ausMvg(d){
+  var r=[],i,x;
+  for(i=0;i<d.length;i++){x=d[i];
+    if(!(/:H:/.test(x.lineId||"")))continue;
+    r.push({linie:x.label,ziel:x.destination,plan:x.plannedDepartureTime,ab:x.realtimeDepartureTime||x.plannedDepartureTime,live:!!x.realtime,aus:!!x.cancelled});}
+  return r;
+}
+function ausTransitous(d){
+  var r=[],i,x,s=d.stopTimes;
+  for(i=0;i<s.length;i++){x=s[i];
+    if(String(x.directionId)!=="0")continue;
+    r.push({linie:x.routeShortName,ziel:x.headsign,plan:Date.parse(x.place.scheduledDeparture),ab:Date.parse(x.place.departure),live:!!x.realTime,aus:!!(x.cancelled||x.tripCancelled||x.place.cancelled)});}
+  return r;
+}
+function abruf(url,lesen,name,sonst){
+  var q=new XMLHttpRequest(),fertig=false;
+  function schlecht(){if(fertig)return;fertig=true;sonst();}
+  q.open("GET",url,true);q.timeout=15000;
+  q.onload=function(){
+    var r;
+    if(q.status!==200)return schlecht();
+    try{r=lesen(JSON.parse(q.responseText));}catch(e){return schlecht();}
+    if(fertig)return;fertig=true;
+    r.sort(function(a,b){return a.ab-b.ab;});
+    bahnen=r;geholt=new Date().getTime();quelle=name;fehler=false;zeigen();
+  };
+  q.onerror=q.ontimeout=schlecht;
+  q.send();
+}
+function holen(){
+  function kaputt(){fehler=true;zeigen();}
+  function zweite(){abruf(TRANSITOUS,ausTransitous,"Transitous",kaputt);}
+  if(alsWebseite)abruf(MVG,ausMvg,"MVG",zweite);else zweite();
+}
+function zeigen(){
+  var j=new Date().getTime(),h="",g="",i,f,min,los,k,t,n=0,erste=null,meine=null,s;
+  el("uhr").innerHTML=zeit(j);
+  if(!bahnen){
+    if(fehler)el("gross").innerHTML='<div class="w">Keine Verbindung zu den Abfahrtsdaten.</div><div class="t">Ist die Datei heruntergeladen und in Safari oder Chrome geöffnet? In der Vorschau bei Claude kommen keine Daten an.</div>';
+    return;
+  }
+  for(i=0;i<bahnen.length;i++){
+    f=bahnen[i];min=Math.floor((f.ab-j)/60000);
+    if(min<0)continue;
+    los=min-WEG;s=Math.round((f.ab-f.plan)/60000);
+    if(!f.aus&&!erste)erste=f;
+    if(!f.aus&&!meine&&los>=0)meine=f;
+    if(n>=ZEILEN)continue;n++;
+    k="";t=los<60?(los===0?"jetzt los":"los in "+los+" Min"):"los um "+zeit(f.ab-WEG*60000);
+    if(f.aus){k="aus";t='<span class="rot">fällt aus</span>';}else if(los<0){k="weg";t="zu knapp";}
+    h+='<tr class="'+k+'"><td class="l"><span class="b '+sauber(f.linie)+'">'+sauber(f.linie)+'</span></td><td class="z">'+sauber(f.ziel)+' <small>'+zeit(f.ab)+(s>0?' <span class="rot">+'+s+'</span>':"")+'</small></td><td class="g">'+t+'</td><td class="m">'+(f.aus?"–":dauer(min))+'</td></tr>';
+  }
+  el("liste").innerHTML=h;
+  if(erste){
+    g='<div class="t">Nächste U-Bahn</div><div class="n">'+dauer(Math.floor((erste.ab-j)/60000))+'</div><div class="w"><span class="b '+sauber(erste.linie)+'">'+sauber(erste.linie)+'</span> '+sauber(erste.ziel)+', '+zeit(erste.ab)+' Uhr</div>';
+    if(meine){los=Math.floor((meine.ab-j)/60000)-WEG;
+      g+='<div id="los">Von zu Hause: '+(los===0?"jetzt losgehen":los<60?"in "+los+" Min losgehen":"um "+zeit(meine.ab-WEG*60000)+" losgehen")+" für die "+sauber(meine.linie)+" um "+zeit(meine.ab)+'</div>';}
+  }else g='<div class="w">Zurzeit keine Abfahrten gefunden.</div>';
+  el("gross").innerHTML=g;
+  i=Math.round((j-geholt)/1000);
+  el("info").innerHTML=i>120?'<span class="rot">Achtung: Daten von '+zeit(geholt)+' Uhr, gerade keine Verbindung.</span>':"Live-Daten von "+quelle+", Stand "+zeit(geholt)+" Uhr. Aktualisiert sich alle 30 Sekunden.";
+}
+zeigen();holen();setInterval(zeigen,1000);setInterval(holen,30000);
+</script></body></html>
