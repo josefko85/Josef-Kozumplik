@@ -31,8 +31,33 @@ small{font-size:18px;color:#a9c1e8}
 .rot{color:#ff9c8f}
 #um,#info{margin-top:14px;font-size:17px;line-height:25px;color:#a9c1e8}
 @media(max-width:600px){body{padding:16px}h1{font-size:21px;line-height:28px}h1 small{font-size:16px}#uhr{font-size:34px}#gross{padding:16px}#gross .n{font-size:64px;line-height:78px}#gross .w,#los{font-size:19px}td{font-size:19px}td small{display:block;font-size:16px}.b{width:44px;font-size:18px;line-height:30px}.l{width:54px}.g{font-size:16px}.m{width:82px;font-size:22px}}
+#knopf{float:right;margin:6px 0 0 18px;padding:0 16px;height:44px;border:1px solid #4a659a;border-radius:8px;background:#142a52;color:#fff;font:inherit;font-size:17px;cursor:pointer;-webkit-appearance:none}
+#tipp{display:none;margin-top:12px;padding:12px 16px;border-radius:8px;background:#ffd84d;color:#1d1700;font-size:17px;line-height:24px}
+.app #knopf{display:none}
+@media(max-width:600px){#knopf{margin:0 0 0 10px;padding:0 10px;height:36px;font-size:15px}}
+/* Vollbild und Start vom Home-Bildschirm: alles größer */
+@media(min-width:700px){
+.voll body{max-width:none;padding:3vmin 4vmin}
+.voll h1{font-size:4.4vmin;line-height:5.4vmin}.voll h1 small{font-size:2.8vmin;line-height:3.8vmin}
+.voll #uhr{font-size:8vmin;line-height:9vmin}
+.voll #gross{padding:3vmin 3.5vmin;margin:3vmin 0 2vmin}
+.voll #gross .t{font-size:2.8vmin}.voll #gross .n{font-size:15vmin;line-height:17vmin}
+.voll #gross .w,.voll #los{font-size:3.3vmin;line-height:5vmin}
+.voll td{font-size:3.4vmin;padding:1.7vmin .8vmin}.voll td small{font-size:2.7vmin}
+.voll .g{font-size:2.7vmin}.voll .m{font-size:4.2vmin;width:18vmin}
+.voll .b{width:7.4vmin;font-size:3vmin;line-height:4.8vmin}.voll .l{width:9.6vmin}
+.voll #um,.voll #info{font-size:2.3vmin;line-height:3.4vmin}
+}
+@media(min-width:700px) and (orientation:landscape){
+.voll #gross{float:left;width:43%}
+.voll #liste{float:right;width:54%;margin-top:3vmin}
+.voll #liste small{display:block}
+.voll #liste .z{white-space:nowrap}.voll #liste .m{width:14vmin}.voll #gross .w{font-size:2.9vmin}
+.voll #um,.voll #info{float:left;clear:left;width:43%}
+}
 </style></head><body>
-<div id="kopf"><h1>Schwanthalerhöhe<small>Richtung Marienplatz</small></h1><div id="uhr"></div></div>
+<div id="kopf"><h1>Schwanthalerhöhe<small>Richtung Marienplatz</small></h1><button id="knopf" type="button">Vollbild</button><div id="uhr"></div></div>
+<div id="tipp">Auf diesem Gerät geht Vollbild so: <b>Teilen</b> → <b>Zum Home-Bildschirm</b>, dann über das neue Symbol starten.</div>
 <div id="gross"><div class="t">Lade Abfahrten …</div></div>
 <table id="liste"></table>
 <div id="um">Zum Marienplatz: am <b>Odeonsplatz</b> in die U3 oder U6 umsteigen, dann 1 Station. Oder am <b>Karlsplatz (Stachus)</b> in die S-Bahn, auch 1 Station.</div>
@@ -117,5 +142,32 @@ function zeigen(){
   i=Math.round((j-geholt)/1000);
   el("info").innerHTML=i>120?'<span class="rot">Achtung: Daten von '+zeit(geholt)+' Uhr, gerade keine Verbindung.</span>':"Live-Daten von "+quelle+", Stand "+zeit(geholt)+" Uhr. Aktualisiert sich alle 30 Sekunden.";
 }
+// ---- Vollbild ----
+var wurzel=document.documentElement,wach=null;
+var alsApp=!!navigator.standalone||!!(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+function istVoll(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function wachbleiben(an){ // Bildschirm anlassen, falls das Gerät es kann
+  if(!navigator.wakeLock)return;
+  if(an&&!document.hidden)navigator.wakeLock.request("screen").then(function(w){if(wach)wach.release();wach=w;if(!istVoll()&&!alsApp){w.release();wach=null;}},function(){});
+  else if(!an&&wach){wach.release();wach=null;}
+}
+function vollStand(){
+  var v=istVoll();
+  wurzel.className=(v||alsApp?"voll":"")+(alsApp?" app":"");
+  el("knopf").innerHTML=v?"Beenden":"Vollbild";
+  wachbleiben(v||alsApp);
+}
+function tipp(){el("tipp").style.display="block";setTimeout(function(){el("tipp").style.display="none";},12000);}
+el("knopf").onclick=function(){
+  var f,p;
+  if(istVoll()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  f=wurzel.requestFullscreen||wurzel.webkitRequestFullscreen;
+  if(!f)return tipp();
+  try{p=f.call(wurzel);if(p&&p.then)p.then(null,tipp);}catch(e){tipp();}
+};
+document.addEventListener("fullscreenchange",vollStand);
+document.addEventListener("webkitfullscreenchange",vollStand);
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&(istVoll()||alsApp))wachbleiben(true);});
+vollStand();
 zeigen();holen();setInterval(zeigen,1000);setInterval(holen,30000);
 </script></body></html>
